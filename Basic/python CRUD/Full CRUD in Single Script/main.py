@@ -471,3 +471,249 @@ def delete_product():
         if affected else
         "Product not found."
     )
+
+# 8. CREATE CUSTOMER ORDER
+
+def create_order():
+
+    with db_session() as (conn, cursor):
+
+        customer_id = get_int("Customer ID: ", 1)
+
+        discount_percent = get_decimal(
+            "Discount Percentage (0-100): ",
+            Decimal("0"),
+            Decimal("100")
+        )
+
+        cursor.execute(
+            """
+            INSERT INTO orders 
+            (customer_id, order_status, discount_percent)
+            VALUES (%s, 'Pending', %s)
+            """,
+            (customer_id, discount_percent)
+        )
+
+        order_id = cursor.lastrowid
+
+        seen_products = set()
+        item_count = 0
+
+        print("\nAdd products to this order.")
+        print("Enter a blank Product ID to finish")
+
+        while True:
+
+            raw_id = input("Product ID (blank to finish): ").strip()
+
+            if raw_id == "":
+                break
+
+            try:
+                product_id = int(raw_id)
+
+                if product_id <= 0:
+                    print("Enter a positive Product ID, ")
+                    continue
+
+                if product_id in seen_products:
+                    print("Products already added to this order.")
+                    continue
+
+                quantity = get_int("Quantity: ", 1)
+
+                cursor.execute(
+                    """
+                    SELECT product_id, product_name,
+                            unit_price, stock_qty, is_active
+                    FROM products
+                    WHERE product_id = %s
+                    FOR UPDATE
+                    """,
+                    (product_id,)
+                )
+
+                product = cursor.fecthone()
+
+                if not product:
+                    print("Product not found.")
+                    continue
+
+                if not product["is_active"]:
+                    print("This products is inactive.")
+                    continue
+
+                if product["stock_qty"] < quantity:
+                    print("Insufficint stock.")
+                    continue
+
+                unit_price = Decimal(str(product["unit_price"]))
+                line_total = unit_price * quantity
+
+                cursor.execute(
+                    """
+                    INSERT INTO order_items
+                    (order_id, product_id, quantity,
+                    unit_price, line_total)
+                    VALUES (%s, %s, %s, %s, %s)
+                    """,
+                    (
+                        order_id, product_id, quantity,
+                        unit_price, line_total
+                    )
+                )
+
+                cursor.execute(
+                    """
+                    UPDATE products
+                    SET stock_qty = stock_qty %s
+                    WHERE product_id = %s
+                    AND stock_qty >= %s
+                    """,
+                    (quantity, product_id, quantity)
+                )
+
+                if cursor.rowcount !=1:
+                    raise ValueError("Stock changed. Please retry.")
+
+                seen_products.add(product_id)
+                item_count += 1
+
+                print("Added:", product["product_name"])
+
+            except ValueError as error:
+                    print("Input error:", error)
+                    continue
+
+        if item_count == 0:
+            raise ValueError(
+                "Order cancelled because no products were added."
+
+            )
+
+        refresh_order_totals(cursor, order_id)
+
+        cursor.execute(
+            """
+            SELECT subtotal, discount_amount, total_amount
+            FROM orders
+            WHERE order_id = %s
+            """,
+            (order_id,)
+        )
+
+        result = cursor.fetchone()
+
+    print("\nORDER CREATED SUCCESSFULLY!")
+    print("Order ID:", order_id)
+    print("Subtotal:", result["subtotal"])
+    print("Discount:", result["discount_amount"])
+    print("Final Amount:", result["total_amount"])
+
+# 9. VIEW ORDERS
+
+def view_orders():
+
+    with db_session() as (conn, cursor):
+
+        cursor.execute(
+            """
+            SELECT o.order_id,
+                   c.customer_name,
+                   o.order_date,
+                   o.order_status,
+                   o.subtotal,
+                   o.discount_amount,
+                   o.total_amount
+            FROM orders o
+            JOIN customers c
+            ON o.customer_id = c.customer_id
+            ORDER BY o.order_id DESC
+            """
+        )
+
+        rows = cursor.fetchall()
+
+    display_rows(rows)
+
+# 10. VIEW ORDER DETAILS
+
+def view_order_details():
+
+    order_id = get_int("Enter Order ID: ", 1)
+
+    with db_session() as (conn, cursor):
+
+        cursor.execute(
+            """
+            SELECT o.order_id,
+                   c.customer_name,
+                   o.order_date,
+                   o.order_status,
+                   o.subtotal,
+                   o.discount_percent,
+                   o.discount_amount,
+                   o.total_amount
+            FROM orders o
+            JOIN customers c
+            ON o.customer_id = c.customer_id
+            WHERE o.order_id = %s
+            """,
+            (order_id,)
+        )
+
+        order = cursor.fetchone()
+
+        if not order:
+            print("Order not found.")
+            return
+
+        print("\nORDER INFORMATION")
+        display_rows([order])
+
+        cursor.execute(
+            """
+            SELECT oi.item_id,
+                   p.product_name,
+                   p.sku,
+                   oi.quantity,
+                   oi.unit_price,
+                   oi.line_total
+            FROM order_items oi
+            JOIN products p
+            ON oi.product_id = p.product_id
+            WHERE oi.order_id = %s
+            """,
+            (order_id,)
+        )
+
+        items = cursor.fetchall()
+
+        print("\nORDER ITEMS")
+        display_rows(items)
+
+
+# 11. ADD ITEM TO EXISTING PENDING ORDER
+
+
+def add_order_iteam():
+    order_id = get_int("Order ID",1)
+    product_id = get_int("Product ID",1)
+    quantity = get_int ("Quantity",1)
+
+    with db_session() as (conn, cursor):
+        cursor.execute(
+
+            """
+            select order_status
+            from orders
+            where order_id =%s
+            for update
+            """,
+                (order_id,)
+        )
+
+        order = cursor.fetchone()
+
+if not product or not 
