@@ -696,24 +696,218 @@ def view_order_details():
 
 # 11. ADD ITEM TO EXISTING PENDING ORDER
 
+def add_order_item():
 
-def add_order_iteam():
-    order_id = get_int("Order ID",1)
-    product_id = get_int("Product ID",1)
-    quantity = get_int ("Quantity",1)
+    order_id = get_int("Order ID: ", 1)
+    product_id = get_int("Product ID: ", 1)
+    quantity = get_int("Quantity: ", 1)
 
     with db_session() as (conn, cursor):
-        cursor.execute(
 
+        cursor.execute(
             """
-            select order_status
-            from orders
-            where order_id =%s
-            for update
+            SELECT order_status
+            FROM orders
+            WHERE order_id = %s
+            FOR UPDATE
             """,
-                (order_id,)
+            (order_id,)
         )
 
         order = cursor.fetchone()
 
-if not product or not 
+def add_order_item():
+
+    order_id = get_int("Order ID: ", 1)
+    product_id = get_int("Product ID: ", 1)
+    quantity = get_int("Quantity: ", 1)
+
+    with db_session() as (conn, cursor):
+
+        cursor.execute(
+            """
+            SELECT order_status
+            FROM orders
+            WHERE order_id = %s
+            FOR UPDATE
+            """,
+            (order_id,)
+        )
+
+        order = cursor.fetchone()
+
+        if not order:
+            raise ValueError("Order not found.")
+
+        if order["order_status"] != "Pending":
+            raise ValueError("Only Pending orders can be modified.")
+
+        cursor.execute(
+            """
+            SELECT unit_price, stock_qty, is_active
+            FROM products
+            WHERE product_id = %s
+            FOR UPDATE
+            """,
+            (product_id,)
+        )
+
+        product = cursor.fetchone()
+
+
+        if not product or not product["is_active"]:
+            raise ValueError("Product not found or inactive.")
+
+        if product["stock_qty"] < quantity:
+            raise ValueError("Insufficient stock.")
+
+        unit_price = Decimal(str(product["unit_price"]))
+        line_total = unit_price * quantity
+
+        cursor.execute(
+            """
+            INSERT INTO order_items
+            (order_id, product_id, quantity, unit_price, line_total)
+            VALUES (%s, %s, %s, %s, %s)
+            """,
+            (order_id, product_id, quantity, unit_price, line_total)
+        )
+
+
+def add_order_item(connection, order_id, product_id, quantity):
+
+    cursor = connection.cursor()
+
+    cursor.execute(
+        """
+        UPDATE products
+        SET stock_qty = stock_qty - %s
+        WHERE product_id = %s
+        AND stock_qty >= %s
+        """,
+        (quantity, product_id, quantity)
+    )
+
+    if cursor.rowcount != 1:
+        raise ValueError("Unable to reserve stock.")
+
+    refresh_order_totals(cursor, order_id)
+
+    print("Order item added successfully!")
+
+    cursor.close()
+
+# 12. UPDATE ORDER ITEM QUANTITY
+
+def update_order_item():
+
+    item_id = get_int("Enter Order Item ID: ", 1)
+    new_quantity = get_int("Enter New Quantity: ", 1)
+
+    with db_session() as (conn, cursor):
+
+        cursor.execute(
+            """
+            SELECT oi.order_id, oi.product_id,
+                   oi.quantity, oi.unit_price,
+                   o.order_status
+            FROM order_items oi
+            JOIN orders o ON oi.order_id = o.order_id
+            WHERE oi.item_id = %s
+            FOR UPDATE
+            """,
+            (item_id,)
+        )
+
+        item = cursor.fetchone()
+
+def update_order_item():
+
+    item_id = get_int("Enter Order Item ID: ", 1)
+    new_quantity = get_int("Enter New Quantity: ", 1)
+
+    with db_session() as (conn, cursor):
+
+        cursor.execute(
+            """
+            SELECT oi.order_id, oi.product_id,
+                   oi.quantity, oi.unit_price,
+                   o.order_status
+            FROM order_items oi
+            JOIN orders o ON oi.order_id = o.order_id
+            WHERE oi.item_id = %s
+            FOR UPDATE
+            """,
+            (item_id,)
+        )
+
+        item = cursor.fetchone()
+
+        # Check whether the order item exists
+        if not item:
+            raise ValueError("Order item not found.")
+
+        # Check order status
+        if item["order_status"] != "Pending":
+            raise ValueError("Only Pending orders can be modified.")
+
+        old_quantity = item["quantity"]
+        difference = new_quantity - old_quantity
+
+        # If quantity increases, reduce available stock
+        if difference > 0:
+
+            cursor.execute(
+                """
+                UPDATE products
+                SET stock_qty = stock_qty - %s
+                WHERE product_id = %s
+                AND stock_qty >= %s
+                """,
+                (difference, item["product_id"], difference)
+            )
+
+            if cursor.rowcount == 0:
+                raise ValueError("Insufficient stock available.")
+
+        if difference > 0:
+
+            cursor.execute(
+                """
+                UPDATE products
+                SET stock_qty = stock_qty - %s
+                WHERE product_id = %s
+                AND stock_qty >= %s
+                """,
+                (difference, item["product_id"], difference)
+            )
+
+            if cursor.rowcount != 1:
+                raise ValueError("Insufficient additional stock.")
+
+        elif difference < 0:
+
+            cursor.execute(
+                """
+                UPDATE products
+                SET stock_qty = stock_qty + %s
+                WHERE product_id = %s
+                """,
+                (-difference, item["product_id"])
+            )
+
+        unit_price = Decimal(str(item["unit_price"]))
+        line_total = unit_price * new_quantity
+
+        cursor.execute(
+            """
+            UPDATE order_items
+            SET quantity = %s, line_total = %s
+            WHERE item_id = %s
+            """,
+            (new_quantity, line_total, item_id)
+        )
+
+        refresh_order_totals(cursor, item["order_id"])
+
+    print("Order item quantity updated!")      
