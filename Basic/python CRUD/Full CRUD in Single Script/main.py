@@ -911,3 +911,311 @@ def update_order_item():
         refresh_order_totals(cursor, item["order_id"])
 
     print("Order item quantity updated!")      
+
+
+    # 13. DELETE ORDER ITEM
+
+def delete_order_item():
+
+    item_id = get_int("Enter Item ID: ", 1)
+
+    with db_session() as (conn, cursor):
+
+        cursor.execute(
+            """
+            SELECT oi.order_id, oi.product_id, oi.quantity,
+                   o.order_status
+            FROM order_items oi
+            JOIN orders o ON oi.order_id = o.order_id
+            WHERE oi.item_id = %s
+            FOR UPDATE
+            """,
+            (item_id,)
+        )
+
+        item = cursor.fetchone()
+
+
+    if not item:
+        raise ValueError("Order item not found.")
+
+    if item["order_status"] != "Pending":
+        raise ValueError("Only Pending orders can be modified.")
+
+    cursor.execute(
+    """
+    UPDATE products
+    SET stock_qty = stock_qty + %s
+    WHERE product_id = %s
+    """,
+    (item["quantity"], item["product_id"])
+)
+
+    cursor.execute(
+    "DELETE FROM order_items WHERE item_id = %s",
+    (item_id,)
+)
+
+    refresh_order_totals(cursor, item["order_id"])
+
+print("Order item deleted and stock restored!")
+
+# 14. UPDATE ORDER STATUS
+
+def update_order_status():
+
+    order_id = get_int("Enter Order ID:", 1)
+
+    allowed_statuses = [
+        "Pending",
+        "Processing",
+        "Shipped",
+        "Delivered",
+        "Cancelled"
+    ]
+
+    print("Available Statuses:", ", ".join(allowed_statuses))
+
+    new_status = get_int("Enter New Status: ").title()
+
+    if new_status not in allowed_statuses:
+        print("Invalid order status.")
+        return
+
+    with db_session() as (conn, cursor):
+
+        cursor.execute(
+            """
+            SLECT order_status
+            FROM orders 
+            WHERE order_id = 5
+            FOR UPDATE
+            """,
+            (order_id,)
+        )
+
+        order = cursor.fetchone()
+
+        if not order:
+            raise ValueError("Order not found.")
+
+        old_status = order["order_status"]
+
+        if old_status == new_status:
+            print("oOrder already has this status.")
+            return
+
+        if old_status != "Cancelled" and new_status == "Cancelled":
+
+            cursor.execute(
+                """
+                SELECT product_id, quantity
+                FROM order_items
+                WHERE order_id = %s
+                """,
+                (order_id,)
+            )
+
+            for item in cursor.fetchall():
+
+                cursor.execute(
+                    """
+                    UPSATE products
+                    SET stock_qty = stock_qty + %s
+                    WHERE product_id = %s
+                    """,
+                    (item["quantity"], item["product_id"])
+                )
+
+        elif old_status == "Canclled" and new_status != "Cancelled":
+
+            cursor.execute(
+                """
+                SELECT product_id, quantity
+                FROM order_items
+                WHERE order_id = %s
+                """,
+                (order_id,)
+            )
+
+            for item in cursor.fetchall():
+
+                cursor.execute(
+                    """
+                    UPDATE products
+                    SET stock_qty = stock_qty - %s
+                    WHERE product_id = %s
+                    AND stock_qty >= %s
+                    """,
+                    (
+                        item["quantity"],
+                        item["product_id"],
+                        item["quantity"]
+                    )
+                )
+
+                if cursor.rowcount != 1:
+                    raise ValueError(
+                        "Insufficient stock to reactivate cancelled order."
+                    )
+
+                cursor.execute(
+                    """
+                    UPDATE orders
+                    SET order_status = %s
+                    WHERE order_id = %s
+                    """,
+                    (new_status, order_id)
+                )
+
+    print("Order status updated successfully!")
+
+
+# 15. DELETE ORDER
+
+def delete_order():
+
+    order_id = get_int("Enter Order ID: ", 1)
+
+    confirm = input("Confirm order deletion? Type YES: ")
+
+    if confirm != "YES":
+        print("Deletion cancelled.")
+        return
+
+    with db_session() as (conn, cursor):
+
+        cursor.execute(
+            """
+            SELECT order_status
+            FROM orders
+            WHERE order_id = %s
+            FOR UPDATE
+            """,
+            (order_id,)
+        )
+
+        order = cursor.fetchone()
+
+
+
+        if not order:
+            raise ValueError("Order not found.")
+
+        if order["order_status"] not in ("Pending", "Cancelled"):
+            raise ValueError(
+                "Only Pending or Cancelled orders can be deleted."
+            )
+
+        if order["order_status"] == "Pending":
+
+            cursor.execute(
+                """
+                SELECT product_id, quantity
+                FROM order_items
+                WHERE order_id = %s
+                """,
+                (order_id,)
+            )
+
+            for item in cursor.fetchall():
+
+                cursor.execute(
+                    """
+                    UPDATE products
+                    SET stock_qty = stock_qty + %s
+                    WHERE product_id = %s
+                    """,
+                    (item["quantity"], item["product_id"])
+                )
+
+    cursor.execute(
+        "Delete FROM orders where order_id = %s",
+        (order_id,)
+    )
+    print("Order and its order iteam deleted successfully!!")
+
+
+    # 16. MAIN APPLICATION MENU
+
+def main():
+    menu = {
+        "1": ("Add Customer", add_customer),
+        "2": ("View Customers", view_customers),
+        "3": ("Update Customer", update_customer),
+        "4": ("Delete Customer", delete_customer),
+
+        "5": ("Add Category", add_category),
+        "6": ("View Categories", view_categories),
+        "7": ("Update Category", update_category),
+        "8": ("Delete Category", delete_category),
+
+        "9": ("Add Product", add_product),
+        "10": ("View Products", view_products),
+        "11": ("Update Product", update_product),
+        "12": ("Delete Product", delete_product),
+
+        "13": ("Create Order", create_order),
+        "14": ("View All Orders", view_orders),
+        "15": ("View Order Details", view_order_details),
+        "16": ("Add Order Item", add_order_item),
+        "17": ("Update Order Item", update_order_item),
+        "18": ("Delete Order Item", delete_order_item),
+        "19": ("Update Order Status", update_order_status),
+        "20": ("Delete Order", delete_order)
+    }
+
+
+# Verify database connection before showing menu
+    with db_session() as (conn, cursor):
+        cursor.execute("SELECT DATABASE() AS database_name")
+        print("\nConnected to:", cursor.fetchone()["database_name"])
+
+    while True:
+
+        print("\n" + "=" * 55)
+        print("          SUPERSTORE MANAGEMENT SYSTEM")
+        print("=" * 55)
+
+        print("\nCUSTOMER MANAGEMENT")
+        print("1. Add Customer")
+        print("2. View Customers")
+        print("3. Update Customer")
+        print("4. Delete Customer")
+
+        print("\nCATEGORY MANAGEMENT")
+        print("5. Add Category")
+        print("6. View Categories")
+        print("7. Update Category")
+        print("8. Delete Category")
+
+        print("\nPRODUCT MANAGEMENT")
+        print("9. Add Product")
+        print("10. View Products")
+        print("11. Update Product")
+        print("12. Delete Product")
+        print("\n ORDER MANAGEMENT")
+        print("13. Create Order")
+        print("14. View All Orders")
+        print("15. view Order Details")
+        print("16. Add Order Iteam")
+        print("17. Update Order Item Quantity")
+        print("18. Delete Order Iteam")
+        print("19. Update Order Status")
+        print("20. Delete Order")
+
+        print("\n0. Exit")
+
+        choice = input("\nEnter Your Choice: ").strip()
+
+        if choice == "0":
+            print("Thank You for using Superstore Management System!")
+            break
+
+        if choice not in menu:
+            print("Invalid Choice. Please Try Again.")
+        continue
+
+    print("\n Selected:".menu[choice][0])
+
+    
