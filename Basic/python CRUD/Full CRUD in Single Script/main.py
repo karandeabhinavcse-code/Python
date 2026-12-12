@@ -1,4 +1,4 @@
-import mysql.connector 
+import mysql.connector
 from mysql.connector import Error
 from decimal import Decimal
 from getpass import getpass
@@ -10,9 +10,9 @@ HOST = "localhost"
 USER = "root"
 DATABASE = "superstore_db"
 
-# Password is entered securely when the application starts.
 PASSWORD = getpass("Enter MySQL password: ")
 
+# Password is entered securly when the application starts
 
 def get_connection():
     return mysql.connector.connect(
@@ -22,6 +22,7 @@ def get_connection():
         database=DATABASE,
         autocommit=False
     )
+
 
 # 2. DATABASE SESSION MANAGEMENT
 
@@ -44,8 +45,6 @@ def db_session():
 
 
 # 3. INPUT VALIDATION FUNCTIONS
-
-
 
 def get_int(message, minimum=None):
 
@@ -88,6 +87,7 @@ def get_decimal(message, minimum=None, maximum=None):
 
 
 def get_text(message):
+
     while True:
         value = input(message).strip()
 
@@ -104,16 +104,13 @@ def display_rows(rows):
         return
 
     for row in rows:
-
         print("-" * 65)
 
         for key, value in row.items():
             print(f"{key}: {value}")
 
-    print("-" * 65)
 
 # 4. ORDER TOTAL CALCULATION
-
 
 def refresh_order_totals(cursor, order_id):
 
@@ -163,6 +160,7 @@ def refresh_order_totals(cursor, order_id):
 
 
 # 5. CUSTOMER CRUD
+
 def add_customer():
 
     with db_session() as (conn, cursor):
@@ -189,10 +187,15 @@ def add_customer():
 
 
 def view_customers():
+
     with db_session() as (conn, cursor):
-        cursor.execute("select * from customers order by customer_id")
+
+        cursor.execute(
+            "SELECT * FROM customers ORDER BY customer_id"
+        )
 
         rows = cursor.fetchall()
+
     display_rows(rows)
 
 
@@ -226,14 +229,13 @@ def update_customer():
                 email = %s,
                 phone = %s,
                 city = %s,
-                state = %s
+                state = %s,
             WHERE customer_id = %s
             """,
             (name, email, phone, city, state, customer_id)
         )
 
     print("Customer updated successfully!")
-
 
 
 def delete_customer():
@@ -257,11 +259,10 @@ def delete_customer():
 
     print(
         "Customer deleted successfully!"
-        if affected
-        else
+        if affected else
         "Customer not found."
     )
-00
+
 
 # 6. CATEGORY CRUD
 
@@ -287,17 +288,14 @@ def add_category():
     print("Category ID:", category_id)
 
 
-
 def view_categories():
 
     with db_session() as (conn, cursor):
 
         cursor.execute("SELECT * FROM categories")
-
         rows = cursor.fetchall()
 
-        display_rows(rows)
-
+    display_rows(rows)
 
 
 def update_category():
@@ -322,7 +320,12 @@ def update_category():
 
         affected = cursor.rowcount
 
-    print("Category updated!" if affected else "No changes or ID not found.")
+    print(
+        "Category updated!"
+        if affected else
+        "No changes or ID not found."
+    )
+
 
 def delete_category():
 
@@ -345,7 +348,6 @@ def delete_category():
 
 
 # 7. PRODUCT CRUD
-
 
 def add_product():
 
@@ -472,6 +474,7 @@ def delete_product():
         "Product not found."
     )
 
+
 # 8. CREATE CUSTOMER ORDER
 
 def create_order():
@@ -488,7 +491,7 @@ def create_order():
 
         cursor.execute(
             """
-            INSERT INTO orders 
+            INSERT INTO orders
             (customer_id, order_status, discount_percent)
             VALUES (%s, 'Pending', %s)
             """,
@@ -501,11 +504,13 @@ def create_order():
         item_count = 0
 
         print("\nAdd products to this order.")
-        print("Enter a blank Product ID to finish")
+        print("Enter a blank Product ID to finish.")
 
         while True:
 
-            raw_id = input("Product ID (blank to finish): ").strip()
+            raw_id = input(
+                "Product ID (blank to finish): "
+            ).strip()
 
             if raw_id == "":
                 break
@@ -514,11 +519,11 @@ def create_order():
                 product_id = int(raw_id)
 
                 if product_id <= 0:
-                    print("Enter a positive Product ID, ")
+                    print("Enter a positive Product ID.")
                     continue
 
                 if product_id in seen_products:
-                    print("Products already added to this order.")
+                    print("Product already added to this order.")
                     continue
 
                 quantity = get_int("Quantity: ", 1)
@@ -526,26 +531,25 @@ def create_order():
                 cursor.execute(
                     """
                     SELECT product_id, product_name,
-                            unit_price, stock_qty, is_active
+                           unit_price, stock_qty, is_active
                     FROM products
                     WHERE product_id = %s
-                    FOR UPDATE
                     """,
                     (product_id,)
                 )
 
-                product = cursor.fecthone()
+                product = cursor.fetchone()
 
                 if not product:
                     print("Product not found.")
                     continue
 
                 if not product["is_active"]:
-                    print("This products is inactive.")
+                    print("This product is inactive.")
                     continue
 
                 if product["stock_qty"] < quantity:
-                    print("Insufficint stock.")
+                    print("Insufficient stock.")
                     continue
 
                 unit_price = Decimal(str(product["unit_price"]))
@@ -555,27 +559,29 @@ def create_order():
                     """
                     INSERT INTO order_items
                     (order_id, product_id, quantity,
-                    unit_price, line_total)
+                     unit_price, line_total)
                     VALUES (%s, %s, %s, %s, %s)
                     """,
                     (
-                        order_id, product_id, quantity,
-                        unit_price, line_total
+                        order_id, product_id,
+                        quantity, unit_price, line_total
                     )
                 )
 
                 cursor.execute(
                     """
                     UPDATE products
-                    SET stock_qty = stock_qty %s
+                    SET stock_qty = stock_qty - %s
                     WHERE product_id = %s
                     AND stock_qty >= %s
                     """,
                     (quantity, product_id, quantity)
                 )
 
-                if cursor.rowcount !=1:
-                    raise ValueError("Stock changed. Please retry.")
+                if cursor.rowcount != 1:
+                    raise ValueError(
+                        "Stock changed. Please retry."
+                    )
 
                 seen_products.add(product_id)
                 item_count += 1
@@ -583,13 +589,12 @@ def create_order():
                 print("Added:", product["product_name"])
 
             except ValueError as error:
-                    print("Input error:", error)
-                    continue
+                print("Input error:", error)
+                continue
 
         if item_count == 0:
             raise ValueError(
                 "Order cancelled because no products were added."
-
             )
 
         refresh_order_totals(cursor, order_id)
@@ -610,6 +615,7 @@ def create_order():
     print("Subtotal:", result["subtotal"])
     print("Discount:", result["discount_amount"])
     print("Final Amount:", result["total_amount"])
+
 
 # 9. VIEW ORDERS
 
@@ -635,7 +641,8 @@ def view_orders():
 
         rows = cursor.fetchall()
 
-    display_rows(rows)
+        display_rows(rows)
+
 
 # 10. VIEW ORDER DETAILS
 
@@ -716,26 +723,6 @@ def add_order_item():
 
         order = cursor.fetchone()
 
-def add_order_item():
-
-    order_id = get_int("Order ID: ", 1)
-    product_id = get_int("Product ID: ", 1)
-    quantity = get_int("Quantity: ", 1)
-
-    with db_session() as (conn, cursor):
-
-        cursor.execute(
-            """
-            SELECT order_status
-            FROM orders
-            WHERE order_id = %s
-            FOR UPDATE
-            """,
-            (order_id,)
-        )
-
-        order = cursor.fetchone()
-
         if not order:
             raise ValueError("Order not found.")
 
@@ -753,7 +740,6 @@ def add_order_item():
         )
 
         product = cursor.fetchone()
-
 
         if not product or not product["is_active"]:
             raise ValueError("Product not found or inactive.")
@@ -773,29 +759,23 @@ def add_order_item():
             (order_id, product_id, quantity, unit_price, line_total)
         )
 
+        cursor.execute(
+            """
+            UPDATE products
+            SET stock_qty = stock_qty - %s
+            WHERE product_id = %s
+            AND stock_qty >= %s
+            """,
+            (quantity, product_id, quantity)
+        )
 
-def add_order_item(connection, order_id, product_id, quantity):
+        if cursor.rowcount != 1:
+            raise ValueError("Unable to reserve stock.")
 
-    cursor = connection.cursor()
-
-    cursor.execute(
-        """
-        UPDATE products
-        SET stock_qty = stock_qty - %s
-        WHERE product_id = %s
-        AND stock_qty >= %s
-        """,
-        (quantity, product_id, quantity)
-    )
-
-    if cursor.rowcount != 1:
-        raise ValueError("Unable to reserve stock.")
-
-    refresh_order_totals(cursor, order_id)
+        refresh_order_totals(cursor, order_id)
 
     print("Order item added successfully!")
 
-    cursor.close()
 
 # 12. UPDATE ORDER ITEM QUANTITY
 
@@ -821,54 +801,14 @@ def update_order_item():
 
         item = cursor.fetchone()
 
-def update_order_item():
-
-    item_id = get_int("Enter Order Item ID: ", 1)
-    new_quantity = get_int("Enter New Quantity: ", 1)
-
-    with db_session() as (conn, cursor):
-
-        cursor.execute(
-            """
-            SELECT oi.order_id, oi.product_id,
-                   oi.quantity, oi.unit_price,
-                   o.order_status
-            FROM order_items oi
-            JOIN orders o ON oi.order_id = o.order_id
-            WHERE oi.item_id = %s
-            FOR UPDATE
-            """,
-            (item_id,)
-        )
-
-        item = cursor.fetchone()
-
-        # Check whether the order item exists
         if not item:
             raise ValueError("Order item not found.")
 
-        # Check order status
         if item["order_status"] != "Pending":
             raise ValueError("Only Pending orders can be modified.")
 
         old_quantity = item["quantity"]
         difference = new_quantity - old_quantity
-
-        # If quantity increases, reduce available stock
-        if difference > 0:
-
-            cursor.execute(
-                """
-                UPDATE products
-                SET stock_qty = stock_qty - %s
-                WHERE product_id = %s
-                AND stock_qty >= %s
-                """,
-                (difference, item["product_id"], difference)
-            )
-
-            if cursor.rowcount == 0:
-                raise ValueError("Insufficient stock available.")
 
         if difference > 0:
 
@@ -910,10 +850,10 @@ def update_order_item():
 
         refresh_order_totals(cursor, item["order_id"])
 
-    print("Order item quantity updated!")      
+    print("Order item quantity updated!")
 
 
-    # 13. DELETE ORDER ITEM
+# 13. DELETE ORDER ITEM
 
 def delete_order_item():
 
@@ -935,36 +875,36 @@ def delete_order_item():
 
         item = cursor.fetchone()
 
+        if not item:
+            raise ValueError("Order item not found.")
 
-    if not item:
-        raise ValueError("Order item not found.")
+        if item["order_status"] != "Pending":
+            raise ValueError("Only Pending orders can be modified.")
 
-    if item["order_status"] != "Pending":
-        raise ValueError("Only Pending orders can be modified.")
+        cursor.execute(
+            """
+            UPDATE products
+            SET stock_qty = stock_qty + %s
+            WHERE product_id = %s
+            """,
+            (item["quantity"], item["product_id"])
+        )
 
-    cursor.execute(
-    """
-    UPDATE products
-    SET stock_qty = stock_qty + %s
-    WHERE product_id = %s
-    """,
-    (item["quantity"], item["product_id"])
-)
+        cursor.execute(
+            "DELETE FROM order_items WHERE item_id = %s",
+            (item_id,)
+        )
 
-    cursor.execute(
-    "DELETE FROM order_items WHERE item_id = %s",
-    (item_id,)
-)
+        refresh_order_totals(cursor, item["order_id"])
 
-    refresh_order_totals(cursor, item["order_id"])
+    print("Order item deleted and stock restored!")
 
-print("Order item deleted and stock restored!")
 
 # 14. UPDATE ORDER STATUS
 
 def update_order_status():
 
-    order_id = get_int("Enter Order ID:", 1)
+    order_id = get_int("Enter Order ID: ", 1)
 
     allowed_statuses = [
         "Pending",
@@ -976,7 +916,7 @@ def update_order_status():
 
     print("Available Statuses:", ", ".join(allowed_statuses))
 
-    new_status = get_int("Enter New Status: ").title()
+    new_status = get_text("Enter New Status: ").title()
 
     if new_status not in allowed_statuses:
         print("Invalid order status.")
@@ -986,9 +926,9 @@ def update_order_status():
 
         cursor.execute(
             """
-            SLECT order_status
-            FROM orders 
-            WHERE order_id = 5
+            SELECT order_status
+            FROM orders
+            WHERE order_id = %s
             FOR UPDATE
             """,
             (order_id,)
@@ -1002,7 +942,7 @@ def update_order_status():
         old_status = order["order_status"]
 
         if old_status == new_status:
-            print("oOrder already has this status.")
+            print("Order already has this status.")
             return
 
         if old_status != "Cancelled" and new_status == "Cancelled":
@@ -1020,14 +960,14 @@ def update_order_status():
 
                 cursor.execute(
                     """
-                    UPSATE products
+                    UPDATE products
                     SET stock_qty = stock_qty + %s
                     WHERE product_id = %s
                     """,
                     (item["quantity"], item["product_id"])
                 )
 
-        elif old_status == "Canclled" and new_status != "Cancelled":
+        elif old_status == "Cancelled" and new_status != "Cancelled":
 
             cursor.execute(
                 """
@@ -1059,14 +999,14 @@ def update_order_status():
                         "Insufficient stock to reactivate cancelled order."
                     )
 
-                cursor.execute(
-                    """
-                    UPDATE orders
-                    SET order_status = %s
-                    WHERE order_id = %s
-                    """,
-                    (new_status, order_id)
-                )
+        cursor.execute(
+            """
+            UPDATE orders
+            SET order_status = %s
+            WHERE order_id = %s
+            """,
+            (new_status, order_id)
+        )
 
     print("Order status updated successfully!")
 
@@ -1096,8 +1036,6 @@ def delete_order():
         )
 
         order = cursor.fetchone()
-
-
 
         if not order:
             raise ValueError("Order not found.")
@@ -1129,32 +1067,35 @@ def delete_order():
                     (item["quantity"], item["product_id"])
                 )
 
-    cursor.execute(
-        "Delete FROM orders where order_id = %s",
-        (order_id,)
-    )
-    print("Order and its order iteam deleted successfully!!")
+        # FK ON DELETE CASCADE automatically removes order_items
+        cursor.execute(
+            "DELETE FROM orders WHERE order_id = %s",
+            (order_id,)
+        )
+
+    print("Order and its order items deleted successfully!")
 
 
-    # 16. MAIN APPLICATION MENU
+# 16. MAIN APPLICATION MENU
 
 def main():
+
     menu = {
         "1": ("Add Customer", add_customer),
         "2": ("View Customers", view_customers),
         "3": ("Update Customer", update_customer),
         "4": ("Delete Customer", delete_customer),
-
+        
         "5": ("Add Category", add_category),
         "6": ("View Categories", view_categories),
         "7": ("Update Category", update_category),
         "8": ("Delete Category", delete_category),
-
+        
         "9": ("Add Product", add_product),
         "10": ("View Products", view_products),
         "11": ("Update Product", update_product),
         "12": ("Delete Product", delete_product),
-
+        
         "13": ("Create Order", create_order),
         "14": ("View All Orders", view_orders),
         "15": ("View Order Details", view_order_details),
@@ -1167,6 +1108,7 @@ def main():
 
 
 # Verify database connection before showing menu
+
     with db_session() as (conn, cursor):
         cursor.execute("SELECT DATABASE() AS database_name")
         print("\nConnected to:", cursor.fetchone()["database_name"])
@@ -1178,44 +1120,81 @@ def main():
         print("=" * 55)
 
         print("\nCUSTOMER MANAGEMENT")
-        print("1. Add Customer")
-        print("2. View Customers")
-        print("3. Update Customer")
-        print("4. Delete Customer")
+        print("1. Add Customer")    
+        print("2. View Customers")    
+        print("3. Update Customer")    
+        print("4. Delete Customer")    
 
         print("\nCATEGORY MANAGEMENT")
-        print("5. Add Category")
-        print("6. View Categories")
-        print("7. Update Category")
-        print("8. Delete Category")
+        print("5. Add Category")    
+        print("6. View Categories")    
+        print("7. Update Category")    
+        print("8. Delete Category")    
 
         print("\nPRODUCT MANAGEMENT")
-        print("9. Add Product")
-        print("10. View Products")
-        print("11. Update Product")
-        print("12. Delete Product")
-        print("\n ORDER MANAGEMENT")
-        print("13. Create Order")
-        print("14. View All Orders")
-        print("15. view Order Details")
-        print("16. Add Order Iteam")
-        print("17. Update Order Item Quantity")
-        print("18. Delete Order Iteam")
-        print("19. Update Order Status")
-        print("20. Delete Order")
+        print("9. Add Product")    
+        print("10. View Products")    
+        print("11. Update Product")    
+        print("12. Delete Product")    
+    
+        print("\nORDER MANAGEMENT")    
+        print("13. Create Order")    
+        print("14. View All Orders")    
+        print("15. View Order Details")    
+        print("16. Add Order Item")    
+        print("17. Update Order Item Quantity")    
+        print("18. Delete Order Item")    
+        print("19. Update Order Status")    
+        print("20. Delete Order")  
 
         print("\n0. Exit")
 
         choice = input("\nEnter Your Choice: ").strip()
 
         if choice == "0":
-            print("Thank You for using Superstore Management System!")
+            print(
+                "Thank you for using Superstore Management System!"
+                  )
             break
 
         if choice not in menu:
-            print("Invalid Choice. Please Try Again.")
-        continue
+            print("Invalid choice. Please try again.")
+            continue
 
-    print("\n Selected:".menu[choice][0])
+        print("\nSelected:", menu[choice][0])
 
-    
+        try:
+            menu[choice][1]()
+
+        except Error as e:
+            print("\nMYSQL DATABASE ERROR:", e)
+
+            if getattr(e, "errno", None) == 1451:
+                print(
+                    "Deletion blocked because related records exist."
+                )
+
+            elif getattr(e, "errno", None) == 1062:
+                print(
+                    "Duplicate value. Check email, SKU or other unique fields."
+                )
+
+            elif getattr(e, "errno", None) == 1452:
+                print(
+                    "Related record not found. Check the foreign key ID."
+                )
+
+        except (ValueError, TypeError) as e:
+            print("\nINPUT / OPERATION ERROR:", e)
+
+        except Exception as e:
+            print("\nUNEXPECTED ERROR:", e)
+
+# 17. PROGRAM ENTRY POINT
+
+if __name__ == "__main__":
+    try:
+        main()
+
+    except Error as e:
+        print("Could not connect to MySQL:", e)
